@@ -1,0 +1,117 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - name: Build APK
+        run: |
+          set -e
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          mkdir -p src/com/baly/calc res/xml gen classes
+          cat > AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.baly.calc">
+          <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+          <application android:label="حاسبة بلي" android:theme="@android:style/Theme.Material.Light">
+          <activity android:name=".MainActivity" android:exported="true">
+          <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+          </activity>
+          <service android:name=".OverlayService" android:exported="false"/>
+          <service android:name=".ReaderService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+          <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+          <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility"/>
+          </service>
+          </application>
+          </manifest>
+          EOF
+          cat > res/xml/accessibility.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+          android:accessibilityEventTypes="typeWindowContentChanged|typeWindowStateChanged"
+          android:accessibilityFeedbackType="feedbackGeneric"
+          android:notificationTimeout="200"
+          android:canRetrieveWindowContent="true"/>
+          EOF
+          cat > src/com/baly/calc/MainActivity.java <<'EOF'
+          package com.baly.calc;
+          import android.app.Activity;import android.content.Intent;import android.net.Uri;import android.os.Bundle;import android.provider.Settings;import android.view.View;import android.widget.*;
+          public class MainActivity extends Activity{
+          protected void onCreate(Bundle b){super.onCreate(b);
+          LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(40,40,40,40);
+          TextView t=new TextView(this);t.setText("حاسبة بلي\n1- انطي صلاحية الظهور فوك التطبيقات\n2- شغل النافذة\n3- فعل حاسبة بلي من إمكانية الوصول حتى تقرا الكروة");t.setTextSize(20);l.addView(t);
+          Button b1=new Button(this);b1.setText("1- صلاحية الظهور فوك بلي");l.addView(b1);
+          Button b2=new Button(this);b2.setText("2- تشغيل النافذة العائمة");l.addView(b2);
+          Button b3=new Button(this);b3.setText("3- تفعيل قراءة الشاشة");l.addView(b3);
+          b1.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))));
+          b2.setOnClickListener(v->{if(Settings.canDrawOverlays(this))startService(new Intent(this,OverlayService.class));else Toast.makeText(this,"انطي الصلاحية أول",1).show();});
+          b3.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+          setContentView(l);}}
+          EOF
+          cat > src/com/baly/calc/OverlayService.java <<'EOF'
+          package com.baly.calc;
+          import android.app.Service;import android.content.Intent;import android.graphics.Color;import android.graphics.PixelFormat;import android.os.IBinder;import android.view.*;import android.widget.*;
+          public class OverlayService extends Service{
+          static OverlayService inst;WindowManager wm;LinearLayout root,panel;TextView result;EditText f,k,m;String last="";
+          public IBinder onBind(Intent i){return null;}
+          public int onStartCommand(Intent i,int f,int s){return START_STICKY;}
+          public void onCreate(){super.onCreate();inst=this;wm=(WindowManager)getSystemService(WINDOW_SERVICE);
+          root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.parseColor("#222222"));root.setPadding(20,20,20,20);
+          Button btn=new Button(this);btn.setText("كروة؟");btn.setBackgroundColor(Color.parseColor("#FFC107"));root.addView(btn);
+          panel=new LinearLayout(this);panel.setOrientation(1);panel.setVisibility(View.GONE);root.addView(panel);
+          result=new TextView(this);result.setTextColor(Color.WHITE);result.setTextSize(22);panel.addView(result);
+          f=et("الكروة");k=et("الكيلو");m=et("الدقايق");panel.addView(f);panel.addView(k);panel.addView(m);
+          Button c=new Button(this);c.setText("احسب");panel.addView(c);
+          c.setOnClickListener(v->{try{show(Double.parseDouble(f.getText().toString()),Double.parseDouble(k.getText().toString()),Double.parseDouble(m.getText().toString()));}catch(Exception e){}});
+          btn.setOnClickListener(v->panel.setVisibility(panel.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+          WindowManager.LayoutParams p=new WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
+          p.gravity=Gravity.TOP|Gravity.START;p.x=20;p.y=200;wm.addView(root,p);
+          root.setOnTouchListener(new View.OnTouchListener(){int x,y;float tx,ty;public boolean onTouch(View v,MotionEvent e){
+          if(e.getAction()==MotionEvent.ACTION_DOWN){x=p.x;y=p.y;tx=e.getRawX();ty=e.getRawY();}
+          if(e.getAction()==MotionEvent.ACTION_MOVE){p.x=x+(int)(e.getRawX()-tx);p.y=y+(int)(e.getRawY()-ty);wm.updateViewLayout(root,p);}return false;}});}
+          EditText et(String h){EditText e=new EditText(this);e.setHint(h);e.setTextColor(Color.WHITE);e.setHintTextColor(Color.GRAY);e.setInputType(8194);return e;}
+          void show(double fare,double km,double min){if(km<=0||min<=0)return;double net=fare*0.8;long perKm=Math.round(net/km);long perHour=Math.round(net/min*60);
+          boolean good=perHour>=9000&&perKm>=350;panel.setVisibility(View.VISIBLE);
+          result.setText((good?"✅ زينة":"❌ ما تفيد")+"\n"+Math.round(net)+" صافي\n"+perHour+" دينار/ساعة\n"+perKm+" دينار/كيلو\nالعمولة "+Math.round(fare-net));}
+          static void update(double fare,double km,double min){if(inst!=null)inst.root.post(()->inst.show(fare,km,min));}
+          public void onDestroy(){if(root!=null)wm.removeView(root);super.onDestroy();}}
+          EOF
+          cat > src/com/baly/calc/ReaderService.java <<'EOF'
+          package com.baly.calc;
+          import android.accessibilityservice.AccessibilityService;import android.view.accessibility.*;import java.util.regex.*;
+          public class ReaderService extends AccessibilityService{
+          String last="";
+          public void onInterrupt(){}
+          public void onAccessibilityEvent(AccessibilityEvent e){AccessibilityNodeInfo r=getRootInActiveWindow();if(r==null)return;
+          StringBuilder s=new StringBuilder();collect(r,s);String t=s.toString();
+          double fare=0,km=0,min=0;Matcher mf=Pattern.compile("([0-9][0-9,]{3,})").matcher(t);
+          while(mf.find()){double v=Double.parseDouble(mf.group(1).replace(",",""));if(v>fare&&v<100000)fare=v;}
+          Matcher mk=Pattern.compile("([0-9.]+)\\s*(كم|km)").matcher(t);if(mk.find())km=Double.parseDouble(mk.group(1));
+          Matcher mm=Pattern.compile("([0-9]+)\\s*(دقيقة|دقائق|min)").matcher(t);if(mm.find())min=Double.parseDouble(mm.group(1));
+          String key=fare+"-"+km+"-"+min;
+          if(fare>0&&km>0&&min>0&&!key.equals(last)){last=key;OverlayService.update(fare,km,min);}}
+          void collect(AccessibilityNodeInfo n,StringBuilder s){if(n==null)return;
+          if(n.getText()!=null)s.append(n.getText()).append(" ");
+          if(n.getContentDescription()!=null)s.append(n.getContentDescription()).append(" ");
+          for(int i=0;i<n.getChildCount();i++)collect(n.getChild(i),s);}}
+          EOF
+          BT=$ANDROID_HOME/build-tools/34.0.0
+          AJ=$ANDROID_HOME/platforms/android-34/android.jar
+          $BT/aapt2 compile --dir res -o res.zip
+          $BT/aapt2 link -o unsigned.apk -I $AJ --manifest AndroidManifest.xml res.zip --java gen
+          javac -encoding UTF-8 -source 8 -target 8 -cp $AJ -d classes $(find src gen -name "*.java")
+          $BT/d8 --lib $AJ --output . $(find classes -name "*.class")
+          zip -j unsigned.apk classes.dex
+          $BT/zipalign -f 4 unsigned.apk aligned.apk
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias a -keyalg RSA -validity 10000 -dname "CN=Baly"
+          $BT/apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out baly.apk aligned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baly-app
+          path: baly.apk
