@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حاسبة الكروة</title>
+<style>
+body{font-family:system-ui;background:#111;color:#fff;margin:0;padding:20px}
+h1{text-align:center}
+label{display:block;margin:18px 0 6px;font-size:18px}
+input{width:100%;box-sizing:border-box;padding:16px;font-size:22px;border-radius:12px;border:0}
+button{width:100%;padding:16px;margin-top:22px;font-size:22px;border:0;border-radius:12px;background:#22c55e;color:#fff}
+#out{margin-top:22px;padding:18px;border-radius:12px;background:#222;font-size:20px;line-height:1.9;text-align:center}
+.ok{color:#4ade80;font-size:28px;font-weight:bold}
+.no{color:#f87171;font-size:28px;font-weight:bold}
+</style>
+</head>
+<body>
+<h1>🚕 حاسبة الكروة</h1>
+<label>مبلغ الكروة (دينار)</label>
+<input id="fare" type="number" inputmode="numeric" placeholder="مثال: 10000">
+<label>المسافة (كيلومتر)</label>
+<input id="dist" type="number" inputmode="decimal" placeholder="مثال: 10">
+<button onclick="calc()">احسب</button>
+<div id="out">دخل الكروة والمسافة واضغط احسب</div>
+<script>
+function n(x){return Math.round(x).toLocaleString('en-US')}
+function calc(){
+let f=+document.getElementById('fare').value;
+let d=+document.getElementById('dist').value;
+let o=document.getElementById('out');
+if(!f||!d){o.innerHTML='دخل الكروة والمسافة';return}
+let commission=f*0.20;
+let net=f-commission;
+let perKm=net/d;
+let minFare=(750*d)/0.8;
+let good=perKm>=750;
+o.innerHTML=
+'العمولة 20%: '+n(commission)+' دينار<br>'+
+'الصافي: <b>'+n(net)+' دينار</b><br>'+
+'الصافي لكل كيلو: '+n(perKm)+' دينار<br>'+
+(good?'<div class="ok">✅ تفيد</div>':'<div class="no">❌ ما تفيد</div>')+
+'أقل كروة تفيد لهاي المسافة: '+n(minFare)+' دينار';
+}
+</script>
+</body>
+</html>
